@@ -1,6 +1,6 @@
 /* Service worker do flappy-clone — escopo: esta subpasta.
    Só apaga caches com o próprio prefixo, para não derrubar os outros apps da coleção. */
-const CACHE = "flappy-clone-v1";
+const CACHE = "flappy-clone-v2";
 const ASSETS = [
   "./",
   "./index.html",
