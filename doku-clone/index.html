@@ -1,0 +1,1226 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+<meta name="color-scheme" content="light" />
+<link rel="icon" href="data:," />
+<title>doku-clone · capivara</title>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  :root{
+    --bg:#fdf3e7;
+    --card:#fffdf8;
+    --ink:#5b3a29;
+    --ink-soft:#8a6a55;
+    --accent:#e76f51;
+    --shadow:0 6px 24px rgba(120,72,20,.14);
+    --gap:6px;
+  }
+  html,body{ margin:0; padding:0; }
+  html{ -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  body{
+    /* manipulation: rolar a página continua possível, mas sem double-tap zoom */
+    touch-action:manipulation;
+    -webkit-tap-highlight-color:transparent;
+    background:
+      radial-gradient(1200px 500px at 50% -120px, #ffe9c9 0%, rgba(255,233,201,0) 60%),
+      var(--bg);
+    color:var(--ink);
+    font-family:ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,-apple-system,sans-serif;
+    min-height:100dvh;
+    padding:14px 12px calc(20px + max(env(safe-area-inset-bottom,0px), var(--bottom-padding,0px)));
+  }
+  .wrap{ max-width:620px; margin:0 auto; display:flex; flex-direction:column; align-items:center; gap:12px; }
+
+  /* ---------- stats header ---------- */
+  .stats{
+    width:100%; background:var(--card); border-radius:20px; box-shadow:var(--shadow);
+    display:grid; grid-template-columns:1fr 1.6fr 1fr 1fr; align-items:center; gap:4px;
+    padding:10px 12px;
+  }
+  .stat{ display:flex; flex-direction:column; align-items:center; min-width:0; }
+  @media (max-width:460px){
+    .stat .value{ font-size:19px; }
+    .lives{ gap:2px; padding:2px 0; }
+    .lives .fish{ width:27px; height:21px; }
+    .badge{ font-size:10px; padding:2px 6px; text-align:center; }
+  }
+  .stat .label{ font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--ink-soft); font-weight:700; }
+  .stat .value{ font-size:22px; font-weight:800; line-height:1.15; font-variant-numeric:tabular-nums; }
+  .badge{
+    display:none; font-size:11px; font-weight:800; color:#fff; background:var(--accent);
+    border-radius:999px; padding:2px 9px; margin-top:2px;
+  }
+  .badge.on{ display:inline-block; }
+  .lives{ display:flex; gap:4px; align-items:center; padding:2px 6px; }
+  .lives .fish{ width:34px; height:26px; transition:opacity .35s, filter .35s, transform .35s; }
+  .lives .fish.lost{ opacity:.22; filter:grayscale(1); transform:scale(.88) rotate(-14deg); }
+
+  /* ---------- rules ---------- */
+  .rules{ width:100%; display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px; }
+  .rule{
+    background:var(--card); border-radius:16px; box-shadow:var(--shadow);
+    display:flex; align-items:center; gap:9px; padding:9px 11px;
+  }
+  .rule p{ margin:0; font-size:13.5px; font-weight:700; line-height:1.25; }
+  .mini{ display:grid; grid-template-columns:repeat(3,13px); gap:2px; flex:none; }
+  .mini span{
+    width:13px; height:13px; border-radius:3.5px; background:#f3e2cf;
+    display:flex; align-items:center; justify-content:center;
+    font-size:10px; font-weight:900; color:#8d5a2b; line-height:1;
+  }
+  .mini span.hot{ background:#e8c39a; }
+  .mini span svg{ width:12px; height:12px; display:block; }
+  @media (max-width:460px){
+    .rule{ padding:8px; gap:7px; }
+    .rule p{ font-size:11.5px; }
+    .mini{ grid-template-columns:repeat(3,11px); }
+    .mini span{ width:11px; height:11px; font-size:9px; }
+  }
+
+  /* ---------- remaining cats bar ---------- */
+  .catsbar{
+    background:var(--card); border-radius:999px; box-shadow:var(--shadow);
+    display:flex; gap:2px; padding:6px 14px 4px; margin-bottom:-26px; z-index:3; position:relative;
+    max-width:96vw; flex-wrap:wrap; justify-content:center;
+  }
+  .catsbar .slot{ position:relative; width:34px; height:34px; transition:opacity .3s, filter .3s; }
+  .catsbar .slot svg{ width:100%; height:100%; display:block; }
+  .catsbar .slot .dot{
+    position:absolute; right:-1px; bottom:0; width:13px; height:13px; border-radius:50%;
+    border:2px solid #fff; box-shadow:0 1px 3px rgba(0,0,0,.25);
+  }
+  .catsbar .slot.found{ opacity:.32; filter:grayscale(.7); }
+  .catsbar .slot.found::after{
+    content:"✓"; position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-size:20px; font-weight:900; color:#2f9e5f; text-shadow:0 0 4px #fff,0 0 4px #fff;
+  }
+  @media (max-width:460px){ .catsbar .slot{ width:28px; height:28px; } }
+
+  /* ---------- board ---------- */
+  .board-shell{
+    position:relative; width:min(96vw,560px); margin-top:14px;
+    /* none: o navegador não rola nem amplia a partir do tabuleiro;
+       todo o gesto (toque, arrasto, toque duplo) é do jogo */
+    touch-action:none; overscroll-behavior:contain;
+    -webkit-tap-highlight-color:transparent;
+  }
+  .board-card{
+    background:var(--card); border-radius:24px; box-shadow:var(--shadow);
+    padding:26px 12px 12px;
+    touch-action:none; -webkit-tap-highlight-color:transparent;
+  }
+  .board{
+    display:grid; gap:var(--gap); touch-action:none; user-select:none; -webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+  }
+  .cell{
+    position:relative; aspect-ratio:1/1; border:none; border-radius:18%;
+    padding:0; margin:0; cursor:pointer; font:inherit;
+    display:flex; align-items:center; justify-content:center;
+    transition:transform .08s;
+    touch-action:none; user-select:none; -webkit-user-select:none;
+    -webkit-tap-highlight-color:transparent; -webkit-touch-callout:none;
+  }
+  .cell:focus-visible{ outline:3px solid #5b3a29; outline-offset:2px; z-index:2; }
+  .cell .sym{
+    position:absolute; top:5%; left:8%; font-size:clamp(11px,3vw,15px); line-height:1;
+    pointer-events:none; font-weight:700;
+  }
+  .cell .mark{ pointer-events:none; line-height:1; display:flex; align-items:center; justify-content:center; }
+  /* X manual e X automático: exatamente a mesma aparência —
+     branco sólido, mesmo tamanho, pontas arredondadas (SVG) */
+  .cell .x{ width:82%; height:82%; }
+  .cell .x svg{
+    width:100%; height:100%; display:block;
+    filter:drop-shadow(0 1px 2px rgba(60,30,0,.35));
+  }
+  .cell .cat{ width:92%; height:92%; }
+  .cell .cat svg{ width:100%; height:100%; display:block; filter:drop-shadow(0 2px 2px rgba(60,30,0,.3)); }
+  @keyframes pop{ 0%{transform:scale(.4)} 55%{transform:scale(1.18)} 100%{transform:scale(1)} }
+  .cell .cat.pop{ animation:pop .38s ease; }
+  @keyframes shake{ 0%,100%{transform:translateX(0)} 20%{transform:translateX(-4px)} 40%{transform:translateX(4px)} 60%{transform:translateX(-3px)} 80%{transform:translateX(3px)} }
+  .cell.shake{ animation:shake .4s ease; }
+  @keyframes bounceWin{ 0%,100%{transform:translateY(0)} 50%{transform:translateY(-9%)} }
+  .board.won .cell .cat{ animation:bounceWin .7s ease infinite; }
+
+  /* ---------- overlays ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:5; display:none;
+    align-items:center; justify-content:center; padding:18px;
+    background:rgba(253,243,231,.72); backdrop-filter:blur(3px); border-radius:24px;
+  }
+  .overlay.on{ display:flex; }
+  .panel{
+    background:var(--card); border-radius:22px; box-shadow:0 14px 44px rgba(120,72,20,.28);
+    padding:24px 26px; text-align:center; max-width:360px; width:100%;
+  }
+  .panel .bigcat{ width:92px; height:92px; margin:0 auto 4px; }
+  .panel .bigcat svg{ width:100%; height:100%; }
+  .panel h2{ margin:6px 0 4px; font-size:26px; }
+  .panel p{ margin:4px 0 14px; color:var(--ink-soft); font-weight:600; line-height:1.45; }
+  .panel .row{ display:flex; gap:10px; justify-content:center; flex-wrap:wrap; }
+  .loading .panel{ box-shadow:var(--shadow); }
+  @keyframes pawPulse{ 0%,100%{transform:scale(1) rotate(-6deg);opacity:.55} 50%{transform:scale(1.22) rotate(6deg);opacity:1} }
+  .pawload{ font-size:40px; display:inline-block; animation:pawPulse .8s ease-in-out infinite; color:var(--accent); }
+  .confetti{ position:absolute; inset:0; overflow:hidden; pointer-events:none; z-index:4; border-radius:24px; }
+  .confetti i{
+    position:absolute; top:-14px; width:9px; height:14px; border-radius:3px; opacity:.95;
+    animation:fall linear forwards;
+  }
+  @keyframes fall{ to{ transform:translateY(640px) rotate(680deg); opacity:.7; } }
+
+  /* ---------- controls ---------- */
+  .controls{ display:flex; flex-wrap:wrap; gap:8px; justify-content:center; width:100%; }
+  button.btn{
+    font:inherit; font-weight:800; font-size:14.5px; color:var(--ink);
+    background:var(--card); border:2px solid #ecd9bf; border-radius:999px;
+    padding:10px 18px; min-height:44px; cursor:pointer; box-shadow:0 3px 10px rgba(120,72,20,.10);
+    transition:transform .08s, background .15s;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+  }
+  button.btn:active{ transform:scale(.96); }
+  button.btn:disabled{ opacity:.42; cursor:default; }
+  button.btn.primary{ background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.btn[aria-pressed="true"]{ background:#ffe9c9; border-color:#e8b96f; }
+  .help{ margin:0; text-align:center; color:var(--ink-soft); font-size:13px; font-weight:600; line-height:1.55; max-width:540px; }
+  .help b{ color:var(--ink); }
+  .msg{ min-height:22px; margin:0; font-weight:800; font-size:15px; text-align:center; }
+  .footer{ display:flex; gap:14px; align-items:center; flex-wrap:wrap; justify-content:center; }
+  .footer .note{ color:var(--ink-soft); font-size:12.5px; font-weight:600; }
+  .footer button{
+    font:inherit; font-size:12.5px; font-weight:700; color:var(--ink-soft);
+    background:none; border:none; cursor:pointer; padding:8px 6px; min-height:36px; text-decoration:underline;
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cell .cat.pop,.cell.shake,.board.won .cell .cat,.pawload,.confetti i{ animation:none !important; }
+  }
+</style>
+<link rel="stylesheet" href="../tema.css">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#FAF3EC">
+<style>:root{--assinatura:var(--capi)}</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><symbol id="icon-capi" viewBox="0 0 120 120"><rect width="120" height="120" fill="#FAF3EC"/>
+      <rect x="8" y="10" width="20" height="20" rx="6" fill="#8D5A2B" opacity=".16"/>
+      <rect x="92" y="14" width="15" height="15" rx="5" fill="#FFC53D" opacity=".55"/>
+      <rect x="13" y="90" width="15" height="15" rx="5" fill="#2FBF71" opacity=".35"/>
+      <rect x="94" y="88" width="18" height="18" rx="6" fill="#F4841F" opacity=".4"/>
+      <!-- orelhinhas redondas -->
+      <circle cx="34" cy="33" r="9.5" fill="#7A4A22"/><circle cx="34" cy="33" r="4.2" fill="#C08A4E"/>
+      <circle cx="86" cy="33" r="9.5" fill="#7A4A22"/><circle cx="86" cy="33" r="4.2" fill="#C08A4E"/>
+      <!-- cabeça blocada de focinho quadradão -->
+      <path d="M28 98V54q0-24 24-26h16q24 2 24 26v44q0 8-8 8H36q-8 0-8-8z" fill="#8D5A2B"/>
+      <path d="M60 29q1-11 11-14-1 11-9 15z" fill="#5B8C5A"/>
+      <rect x="37" y="66" width="46" height="34" rx="11" fill="#C08A4E"/>
+      <ellipse cx="52" cy="76" rx="3.4" ry="4.4" fill="#5B3A29"/>
+      <ellipse cx="68" cy="76" rx="3.4" ry="4.4" fill="#5B3A29"/>
+      <path d="M60 84v5M60 89q-5 5-10.5 2M60 89q5 5 10.5 2" stroke="#5B3A29" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <!-- olhos calmos, pálpebra pesada -->
+      <circle cx="44" cy="55" r="3.8" fill="#33200F"/><circle cx="45.3" cy="53.7" r="1.3" fill="#FFF6E9"/>
+      <circle cx="76" cy="55" r="3.8" fill="#33200F"/><circle cx="77.3" cy="53.7" r="1.3" fill="#FFF6E9"/>
+      <path d="M37.5 50.5q6.5-4.5 13 0M69.5 50.5q6.5-4.5 13 0" stroke="#5B3A29" stroke-width="2.6" fill="none" stroke-linecap="round"/>
+      <ellipse cx="34" cy="66" rx="5.5" ry="3.4" fill="#F4A261" opacity=".6"/>
+      <ellipse cx="86" cy="66" rx="5.5" ry="3.4" fill="#F4A261" opacity=".6"/>
+      <!-- xícara de café na patinha -->
+      <path d="M92 80q3-4 0-8M100 80q3-4 0-8" stroke="#8A6A55" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+      <path d="M82 86h24l-2.4 15q-.6 4-4.6 4H89q-4 0-4.6-4z" fill="#FFFDF8" stroke="#EBDCCB" stroke-width="2"/>
+      <ellipse cx="94" cy="86" rx="12" ry="3.4" fill="#5B3A29"/>
+      <path d="M106 90q7 1 5.5 6.5Q110 101 104 100" fill="none" stroke="#EBDCCB" stroke-width="3.4" stroke-linecap="round"/>
+      <ellipse cx="83" cy="99" rx="6" ry="4.6" fill="#7A4A22"/></symbol></defs></svg>
+<a href="../" aria-label="Voltar para a coleção" style="position:fixed;top:calc(env(safe-area-inset-top,0px) + 10px);left:10px;z-index:9999;background:#FFFDF8;color:#5B3A29;border:1px solid #EBDCCB;border-radius:999px;padding:6px 12px;font:700 13px ui-rounded,system-ui,sans-serif;text-decoration:none;box-shadow:0 2px 10px rgba(120,72,20,.18)">☕ coleção</a>
+<div class="wrap">
+
+  <div class="stats" aria-label="Progresso do jogo">
+    <div class="stat">
+      <span class="label">Nível</span>
+      <span class="value" id="stLevel">1</span>
+      <span class="badge" id="stBadge">Checkpoint · 10 capivaras</span>
+    </div>
+    <div class="stat">
+      <span class="label">Vidas</span>
+      <div class="lives" id="stLives" role="img" aria-label="3 vidas restantes"></div>
+    </div>
+    <div class="stat">
+      <span class="label">Vencidos</span>
+      <span class="value" id="stWins">0</span>
+    </div>
+    <div class="stat">
+      <span class="label">Tempo</span>
+      <span class="value" id="stTimer">0:00</span>
+    </div>
+  </div>
+
+  <div class="rules" aria-label="Regras">
+    <div class="rule"><div class="mini" id="mini1"></div><p>1 capivara por cor</p></div>
+    <div class="rule"><div class="mini" id="mini2"></div><p>1 capivara por linha e coluna</p></div>
+    <div class="rule"><div class="mini" id="mini3"></div><p>Capivaras não podem se tocar</p></div>
+  </div>
+
+  <div class="catsbar" id="catsBar" aria-label="Capivaras que faltam encontrar"></div>
+
+  <div class="board-shell">
+    <div class="board-card">
+      <div class="board" id="board" role="grid" aria-label="Tabuleiro do doku-clone"></div>
+    </div>
+    <div class="confetti" id="confetti" aria-hidden="true"></div>
+
+    <div class="overlay loading" id="ovLoading" aria-live="polite">
+      <div class="panel">
+        <span class="pawload" aria-hidden="true">🐾</span>
+        <h2>Gerando mapa…</h2>
+        <p>Escondendo os capivaras num lugar novo, sem repetir nenhum mapa anterior.</p>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovWin" role="dialog" aria-modal="true" aria-labelledby="winTitle">
+      <div class="panel">
+        <div class="bigcat" id="winCat"></div>
+        <h2 id="winTitle">Você achou todos!</h2>
+        <p id="winText"></p>
+        <div class="row">
+          <button class="btn primary" id="btnNext" type="button">Próximo mapa</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="overlay" id="ovOver" role="dialog" aria-modal="true" aria-labelledby="overTitle">
+      <div class="panel">
+        <div class="bigcat" id="overCat"></div>
+        <h2 id="overTitle">Acabaram os folhinhas!</h2>
+        <p>Três erros e os capivaras se esconderam de novo. O mapa é o mesmo — tenta outra vez.</p>
+        <div class="row">
+          <button class="btn primary" id="btnRetry" type="button">Reiniciar a fase</button>
+          <button class="btn" id="btnOverNew" type="button">Novo mapa</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <p class="msg" id="msg" aria-live="polite"></p>
+
+  <div class="controls">
+    <button class="btn" id="btnUndo" type="button">↩ Desfazer</button>
+    <button class="btn" id="btnClear" type="button">Limpar X</button>
+    <button class="btn" id="btnHint" type="button">Dica</button>
+    <button class="btn" id="btnRestart" type="button">Reiniciar</button>
+    <button class="btn" id="btnNew" type="button">Novo mapa</button>
+    <button class="btn" id="btnSymbols" type="button" aria-pressed="true">Símbolos</button>
+  </div>
+
+  <p class="help">
+    <b>Toque</b> marca um X branco · <b>arraste</b> para pintar ou apagar vários X ·
+    <b>toque duplo</b> coloca a capivara — se errar, vira X vermelho e você perde uma folhinha.
+    Casas proibidas por uma capivara já encontrada são marcadas com X automaticamente.
+  </p>
+
+  <div class="footer">
+    <span class="note" id="footNote"></span>
+    <button id="btnResetAll" type="button">Reiniciar progresso</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ============================================================
+   doku-clone — arquivo único, sem recursos externos.
+   Regras: 1 capivara por cor, linha e coluna; capivaras não se tocam
+   (nem na diagonal). Mapas gerados com solução única garantida.
+   ============================================================ */
+
+/* ---------- paleta: 10 cores bem distintas ---------- */
+var PALETTE = [
+  { hex:"#e63946", name:"vermelho", sym:"●" },
+  { hex:"#f4841f", name:"laranja",  sym:"▲" },
+  { hex:"#ffd60a", name:"amarelo",  sym:"■" },
+  { hex:"#2fbf71", name:"verde",    sym:"◆" },
+  { hex:"#00b4d8", name:"turquesa", sym:"★" },
+  { hex:"#4361ee", name:"azul",     sym:"✚" },
+  { hex:"#8338ec", name:"roxo",     sym:"♥" },
+  { hex:"#ff70a6", name:"rosa",     sym:"⬟" },
+  { hex:"#8d5a2b", name:"marrom",   sym:"⬢" },
+  { hex:"#4a4a4a", name:"cinza",    sym:"✿" }
+];
+function hexRgb(h){ return [parseInt(h.slice(1,3),16), parseInt(h.slice(3,5),16), parseInt(h.slice(5,7),16)]; }
+PALETTE.forEach(function(c){
+  c.rgb = hexRgb(c.hex);
+  var lum = (0.299*c.rgb[0] + 0.587*c.rgb[1] + 0.114*c.rgb[2]) / 255;
+  c.symColor = lum > 0.55 ? "rgba(60,35,0,.55)" : "rgba(255,255,255,.75)";
+});
+function colorDist(a,b){
+  var A=PALETTE[a].rgb, B=PALETTE[b].rgb;
+  return Math.sqrt((A[0]-B[0])*(A[0]-B[0]) + (A[1]-B[1])*(A[1]-B[1]) + (A[2]-B[2])*(A[2]-B[2]));
+}
+
+/* ---------- utilidades ---------- */
+function shuffle(a){
+  for (var i=a.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=a[i]; a[i]=a[j]; a[j]=t; }
+  return a;
+}
+function neighbors(n,r,c){
+  var out=[];
+  if (r>0) out.push([r-1,c]);
+  if (r<n-1) out.push([r+1,c]);
+  if (c>0) out.push([r,c-1]);
+  if (c<n-1) out.push([r,c+1]);
+  return out;
+}
+function tick(){ return new Promise(function(res){ setTimeout(res,0); }); }
+
+/* ============================================================
+   Gerador de mapas com solução única
+   1) solução = permutação de colunas com |col[i]-col[i-1]|>1
+   2) regiões crescem a partir de cada capivara (fronteira
+      embaralhada, viés para regiões grandes = formas orgânicas
+      e menos soluções alternativas)
+   3) escolhe, de um lote, o tabuleiro com menos soluções e
+      "repara" com annealing: rouba células de soluções
+      alternativas para regiões vizinhas até restar 1 solução.
+   ============================================================ */
+function genSolution(n){
+  var cols=new Array(n).fill(-1), used={};
+  (function bt(r){
+    if (r===n) return true;
+    var cand=shuffle(Array.from({length:n},function(_,i){return i;}));
+    for (var k=0;k<cand.length;k++){
+      var c=cand[k];
+      if (used[c]) continue;
+      if (r>0 && Math.abs(c-cols[r-1])<=1) continue;
+      cols[r]=c; used[c]=true;
+      if (bt(r+1)) return true;
+      used[c]=false; cols[r]=-1;
+    }
+    return false;
+  })(0);
+  return cols;
+}
+
+function growRegions(n,sol){
+  var reg=new Array(n*n).fill(-1);
+  var sizes=new Array(n).fill(1);
+  var frontier=[];
+  for (var r=0;r<n;r++){ reg[r*n+sol[r]]=r; frontier.push(r*n+sol[r]); }
+  var assigned=n;
+  while (assigned<n*n){
+    var totalW=0, ws=new Array(frontier.length);
+    for (var i=0;i<frontier.length;i++){
+      var w=Math.sqrt(sizes[reg[frontier[i]]]); /* rico fica mais rico */
+      ws[i]=w; totalW+=w;
+    }
+    var x=Math.random()*totalW, idx=0;
+    while (idx<ws.length-1 && x>ws[idx]){ x-=ws[idx]; idx++; }
+    var cell=frontier[idx], cr=Math.floor(cell/n), cc=cell%n;
+    var free=neighbors(n,cr,cc).filter(function(p){ return reg[p[0]*n+p[1]]===-1; });
+    if (!free.length){ frontier.splice(idx,1); continue; }
+    var pick=free[Math.floor(Math.random()*free.length)];
+    reg[pick[0]*n+pick[1]]=reg[cell];
+    sizes[reg[cell]]++;
+    frontier.push(pick[0]*n+pick[1]);
+    assigned++;
+  }
+  return reg;
+}
+
+/* contador de soluções com bitmask (para em `cap`) */
+function countSolutions(n,reg,cap){
+  var rm=[];
+  for (var r=0;r<n;r++){ var row=[]; for (var c=0;c<n;c++) row.push(1<<reg[r*n+c]); rm.push(row); }
+  var full=(1<<n)-1, count=0;
+  (function bt(r,usedCols,usedRegs,prevCol){
+    if (count>=cap) return;
+    if (r===n){ count++; return; }
+    var avail=full & ~usedCols;
+    if (prevCol>=0){
+      avail &= ~(1<<prevCol);
+      if (prevCol>0) avail &= ~(1<<(prevCol-1));
+      if (prevCol<n-1) avail &= ~(1<<(prevCol+1));
+    }
+    while (avail){
+      var bit=avail & -avail;
+      var c=31-Math.clz32(bit);
+      avail ^= bit;
+      var rgm=rm[r][c];
+      if (usedRegs & rgm) continue;
+      bt(r+1, usedCols|bit, usedRegs|rgm, c);
+      if (count>=cap) return;
+    }
+  })(0,0,0,-1);
+  return count;
+}
+
+/* algumas soluções alternativas (diferentes da pretendida) */
+function findAlts(n,reg,intended,limit){
+  var rm=[];
+  for (var r=0;r<n;r++){ var row=[]; for (var c=0;c<n;c++) row.push(1<<reg[r*n+c]); rm.push(row); }
+  var full=(1<<n)-1, cols=new Array(n).fill(-1), alts=[];
+  (function bt(r,usedCols,usedRegs,prevCol){
+    if (alts.length>=limit) return;
+    if (r===n){
+      for (var i=0;i<n;i++) if (cols[i]!==intended[i]){ alts.push(cols.slice()); return; }
+      return;
+    }
+    var avail=full & ~usedCols;
+    if (prevCol>=0){
+      avail &= ~(1<<prevCol);
+      if (prevCol>0) avail &= ~(1<<(prevCol-1));
+      if (prevCol<n-1) avail &= ~(1<<(prevCol+1));
+    }
+    var bits=[];
+    while (avail){ var bit=avail & -avail; bits.push(bit); avail^=bit; }
+    shuffle(bits);
+    for (var k=0;k<bits.length;k++){
+      var c=31-Math.clz32(bits[k]), rgm=rm[r][c];
+      if (usedRegs & rgm) continue;
+      cols[r]=c;
+      bt(r+1, usedCols|bits[k], usedRegs|rgm, c);
+      cols[r]=-1;
+      if (alts.length>=limit) return;
+    }
+  })(0,0,0,-1);
+  return alts;
+}
+
+function donorStaysConnected(n,reg,cell,donor){
+  var total=0, start=-1, i;
+  for (i=0;i<n*n;i++) if (reg[i]===donor && i!==cell){ total++; if (start<0) start=i; }
+  if (!total) return false;
+  var seen={}, stack=[start]; seen[start]=true; var seenCount=0;
+  while (stack.length){
+    var cur=stack.pop(); seenCount++;
+    var r=Math.floor(cur/n), c=cur%n, nb=neighbors(n,r,c);
+    for (i=0;i<nb.length;i++){
+      var ni=nb[i][0]*n+nb[i][1];
+      if (ni===cell || seen[ni] || reg[ni]!==donor) continue;
+      seen[ni]=true; stack.push(ni);
+    }
+  }
+  return seenCount===total;
+}
+
+async function annealToUnique(n,sol,reg,current){
+  var maxSize=Math.ceil(2.4*n), maxIters=1800;
+  var solCells={};
+  sol.forEach(function(c,r){ solCells[r*n+c]=true; });
+  var bestReg=reg.slice(), bestCnt=current;
+  for (var iter=0;iter<maxIters;iter++){
+    if (current<=1) return { ok:true, reg:reg };
+    if (iter>0 && iter%350===0) await tick();
+    if (iter===600 && bestCnt>50) break;
+    if (iter===1100 && bestCnt>15) break;
+    var sizes=new Array(n).fill(0);
+    reg.forEach(function(v){ sizes[v]++; });
+    var move=null;
+    if (Math.random()<0.7){
+      var alts=findAlts(n,reg,sol,6);
+      if (!alts.length) return { ok:true, reg:reg };
+      var alt=alts[Math.floor(Math.random()*alts.length)];
+      var rows=shuffle(Array.from({length:n},function(_,i){return i;})
+        .filter(function(r){ return alt[r]!==sol[r]; }));
+      for (var k=0;k<rows.length && !move;k++){
+        var r=rows[k], cell=r*n+alt[r], donor=reg[cell];
+        if (sizes[donor]<=2) continue;
+        var recips=neighbors(n,r,alt[r])
+          .map(function(p){ return reg[p[0]*n+p[1]]; })
+          .filter(function(x){ return x!==donor && sizes[x]<maxSize; });
+        if (!recips.length) continue;
+        if (!donorStaysConnected(n,reg,cell,donor)) continue;
+        move={ cell:cell, donor:donor, recip:recips[Math.floor(Math.random()*recips.length)] };
+      }
+    }
+    if (!move){
+      for (var tries=0;tries<30 && !move;tries++){
+        var cell2=Math.floor(Math.random()*n*n);
+        if (solCells[cell2]) continue;
+        var donor2=reg[cell2];
+        if (sizes[donor2]<=2) continue;
+        var r2=Math.floor(cell2/n), c2=cell2%n;
+        var recips2=neighbors(n,r2,c2)
+          .map(function(p){ return reg[p[0]*n+p[1]]; })
+          .filter(function(x){ return x!==donor2 && sizes[x]<maxSize; });
+        if (!recips2.length) continue;
+        if (!donorStaysConnected(n,reg,cell2,donor2)) continue;
+        move={ cell:cell2, donor:donor2, recip:recips2[Math.floor(Math.random()*recips2.length)] };
+      }
+      if (!move) continue;
+    }
+    reg[move.cell]=move.recip;
+    var cnt=countSolutions(n,reg,current+30);
+    var T=Math.max(1.5, current*0.06)*(1-iter/maxIters)+0.5;
+    if (cnt<=current || Math.random()<Math.exp(-(cnt-current)/T)){
+      current=cnt;
+      if (cnt<bestCnt){ bestCnt=cnt; bestReg=reg.slice(); }
+    } else {
+      reg[move.cell]=move.donor;
+    }
+    if (bestCnt<=1) return { ok:true, reg:bestReg };
+  }
+  return { ok:bestCnt<=1, reg:bestReg };
+}
+
+/* atribui cores às regiões maximizando a distância entre vizinhas */
+function assignColors(n,reg){
+  var adj=[];
+  for (var i=0;i<n;i++) adj.push({});
+  for (var r=0;r<n;r++) for (var c=0;c<n;c++){
+    var a=reg[r*n+c];
+    neighbors(n,r,c).forEach(function(p){
+      var b=reg[p[0]*n+p[1]];
+      if (b!==a){ adj[a][b]=true; adj[b][a]=true; }
+    });
+  }
+  var edges=[];
+  for (var i2=0;i2<n;i2++) for (var j in adj[i2]) if (+j>i2) edges.push([i2,+j]);
+  function score(assign){
+    var s=0;
+    for (var e=0;e<edges.length;e++){
+      var d=colorDist(assign[edges[e][0]], assign[edges[e][1]]);
+      s+=Math.exp(-d/70);
+    }
+    return s;
+  }
+  var best=null, bestScore=Infinity;
+  for (var restart=0;restart<14;restart++){
+    var pool=shuffle([0,1,2,3,4,5,6,7,8,9]);
+    var assign=pool.slice(0,n), unused=pool.slice(n);
+    var cur=score(assign);
+    for (var step=0;step<260;step++){
+      var a2=Math.floor(Math.random()*n);
+      var useUnused=unused.length && Math.random()<0.4;
+      var b2=useUnused ? Math.floor(Math.random()*unused.length) : Math.floor(Math.random()*n);
+      if (!useUnused && a2===b2) continue;
+      if (useUnused){ var t=assign[a2]; assign[a2]=unused[b2]; unused[b2]=t; }
+      else { var t2=assign[a2]; assign[a2]=assign[b2]; assign[b2]=t2; }
+      var ns=score(assign);
+      if (ns<=cur) cur=ns;
+      else if (useUnused){ var t3=assign[a2]; assign[a2]=unused[b2]; unused[b2]=t3; }
+      else { var t4=assign[a2]; assign[a2]=assign[b2]; assign[b2]=t4; }
+    }
+    if (cur<bestScore){ bestScore=cur; best=assign.slice(); }
+  }
+  return best;
+}
+
+async function generatePuzzle(n, seenHashes){
+  var maxSize=Math.ceil(2.4*n);
+  for (var round=0;round<60;round++){
+    var bestBoard=null, poolSize=(n===10?70:40);
+    for (var i=0;i<poolSize;i++){
+      var sol=genSolution(n);
+      var reg=growRegions(n,sol);
+      var sizes=new Array(n).fill(0);
+      reg.forEach(function(v){ sizes[v]++; });
+      if (Math.min.apply(null,sizes)<2 || Math.max.apply(null,sizes)>maxSize) continue;
+      var cnt=countSolutions(n,reg,100000);
+      if (!bestBoard || cnt<bestBoard.cnt) bestBoard={ sol:sol, reg:reg, cnt:cnt };
+      if (cnt<=8) break;
+    }
+    await tick();
+    if (!bestBoard || bestBoard.cnt>500) continue;
+    var res=await annealToUnique(n,bestBoard.sol,bestBoard.reg.slice(),bestBoard.cnt);
+    if (!res.ok) continue;
+    var finalReg=res.reg;
+    var fSizes=new Array(n).fill(0);
+    finalReg.forEach(function(v){ fSizes[v]++; });
+    if (Math.min.apply(null,fSizes)<2 || Math.max.apply(null,fSizes)>maxSize) continue;
+    if (countSolutions(n,finalReg,2)!==1) continue;
+    var hash=n+":"+finalReg.join("");
+    if (seenHashes[hash]) continue;
+    return {
+      n:n, regions:finalReg, solution:bestBoard.sol,
+      colors:assignColors(n,finalReg), hash:hash
+    };
+  }
+  /* último recurso (praticamente inalcançável): aceita sem filtro de tamanho */
+  while (true){
+    var sol2=genSolution(n), reg2=growRegions(n,sol2);
+    var cnt2=countSolutions(n,reg2,100000);
+    if (cnt2>500) continue;
+    var res2=await annealToUnique(n,sol2,reg2.slice(),cnt2);
+    if (res2.ok && countSolutions(n,res2.reg,2)===1){
+      return { n:n, regions:res2.reg, solution:sol2,
+               colors:assignColors(n,res2.reg), hash:n+":"+res2.reg.join("") };
+    }
+  }
+}
+</script>
+<script>
+"use strict";
+/* ============================================================
+   Estado, persistência e interação
+   marcas: 0 vazio · 1 X manual · 2 capivara · 3 X automático · 4 X vermelho
+   ============================================================ */
+var EMPTY=0, XMAN=1, CAT=2, XAUT=3, XRED=4;
+var STORE_KEY="jogo-dos-gatos-v1";
+
+var store={ wins:0, hashes:[], symbols:true, current:null };
+try{
+  var raw=localStorage.getItem(STORE_KEY);
+  if (raw){
+    var parsed=JSON.parse(raw);
+    if (parsed && typeof parsed.wins==="number") store=parsed;
+  }
+}catch(e){ /* sem localStorage: joga em memória */ }
+if (!Array.isArray(store.hashes)) store.hashes=[];
+if (typeof store.symbols!=="boolean") store.symbols=true;
+
+function save(){
+  try{ localStorage.setItem(STORE_KEY, JSON.stringify(store)); }catch(e){}
+}
+function seenMap(){
+  var m={};
+  store.hashes.forEach(function(h){ m[h]=true; });
+  return m;
+}
+function rememberHash(hash){
+  if (store.hashes.indexOf(hash)===-1) store.hashes.push(hash);
+  if (store.hashes.length>2000) store.hashes=store.hashes.slice(-2000);
+}
+
+/* ---------- desenhos (SVG inline) ---------- */
+function catSVG(){
+  /* capivara do doku-clone (mesmo desenho do ícone aprovado) */
+  return '<svg viewBox="0 0 120 120" aria-hidden="true">'
+    + '<circle cx="34" cy="33" r="9.5" fill="#7A4A22"/><circle cx="34" cy="33" r="4.2" fill="#C08A4E"/>       <circle cx="86" cy="33" r="9.5" fill="#7A4A22"/><circle cx="86" cy="33" r="4.2" fill="#C08A4E"/>              <path d="M28 98V54q0-24 24-26h16q24 2 24 26v44q0 8-8 8H36q-8 0-8-8z" fill="#8D5A2B"/>       <path d="M60 29q1-11 11-14-1 11-9 15z" fill="#5B8C5A"/>              <ellipse cx="52" cy="76" rx="3.4" ry="4.4" fill="#5B3A29"/>       <ellipse cx="68" cy="76" rx="3.4" ry="4.4" fill="#5B3A29"/>       <path d="M60 84v5M60 89q-5 5-10.5 2M60 89q5 5 10.5 2" stroke="#5B3A29" stroke-width="2.6" fill="none" stroke-linecap="round"/>              <circle cx="44" cy="55" r="3.8" fill="#33200F"/><circle cx="45.3" cy="53.7" r="1.3" fill="#FFF6E9"/>       <circle cx="76" cy="55" r="3.8" fill="#33200F"/><circle cx="77.3" cy="53.7" r="1.3" fill="#FFF6E9"/>       <path d="M37.5 50.5q6.5-4.5 13 0M69.5 50.5q6.5-4.5 13 0" stroke="#5B3A29" stroke-width="2.6" fill="none" stroke-linecap="round"/>       <ellipse cx="34" cy="66" rx="5.5" ry="3.4" fill="#F4A261" opacity=".6"/>       <ellipse cx="86" cy="66" rx="5.5" ry="3.4" fill="#F4A261" opacity=".6"/>'
+    + '</svg>';
+}
+/* X desenhado em SVG: duas diagonais grossas com pontas
+   arredondadas (stroke-linecap round). Manual e automático
+   usam o mesmo desenho branco sólido; o de erro é o mesmo
+   desenho em vermelho, com contorno branco para destacar. */
+function xSVG(red){
+  var paths='<path d="M24 24 L76 76"/><path d="M76 24 L24 76"/>';
+  return '<svg viewBox="0 0 100 100" aria-hidden="true">'
+    + (red
+        ? '<g stroke="#ffffff" stroke-width="27" stroke-linecap="round" fill="none">'+paths+'</g>'
+        : '')
+    + '<g stroke="'+(red?"#d90429":"#ffffff")+'" stroke-width="19" stroke-linecap="round" fill="none">'
+    + paths+'</g></svg>';
+}
+function fishSVG(){
+  return '<svg class="fish" viewBox="0 0 48 36" aria-hidden="true">'
+    + '<path d="M6 30Q8 8 42 4Q44 28 18 32Q10 33 6 30Z" fill="#5B8C5A"/>'
+    + '<path d="M8 30Q22 18 40 6" stroke="#3E6B3D" stroke-width="2.4" fill="none" stroke-linecap="round"/>'
+    + '</svg>';
+}
+
+/* ---------- elementos ---------- */
+function $(id){ return document.getElementById(id); }
+var boardEl=$("board"), msgEl=$("msg");
+var game=null;          /* {n,regions,colors,solution,marks,lives,elapsed,hints,hash,level} */
+var locked=true;        /* overlay aberto / gerando */
+var undoStack=[];
+var lastTap=null;
+
+function level(){ return store.wins+1; }
+function sizeForLevel(lv){ return lv%5===0 ? 10 : 8; }
+function fmtTime(s){
+  s=Math.floor(s);
+  var m=Math.floor(s/60), ss=s%60;
+  return m+":"+(ss<10?"0":"")+ss;
+}
+function setMsg(t){ msgEl.textContent=t||""; }
+
+/* ---------- render ---------- */
+function renderStats(){
+  $("stLevel").textContent=level();
+  $("stWins").textContent=store.wins;
+  $("stBadge").className="badge"+(sizeForLevel(level())===10?" on":"");
+  var lives=game?game.lives:3;
+  var livesEl=$("stLives");
+  livesEl.innerHTML="";
+  for (var i=0;i<3;i++){
+    var wrap=document.createElement("span");
+    wrap.innerHTML=fishSVG();
+    var svg=wrap.firstChild;
+    if (i>=lives) svg.classList.add("lost");
+    livesEl.appendChild(svg);
+  }
+  livesEl.setAttribute("aria-label", lives+(lives===1?" vida restante":" vidas restantes"));
+  $("stTimer").textContent=fmtTime(game?game.elapsed:0);
+  var lv=level(), toCheckpoint=(5-(lv%5))%5;
+  $("footNote").textContent = sizeForLevel(lv)===10
+    ? "Checkpoint! Este mapa tem 10 capivaras."
+    : "Próximo checkpoint (10 capivaras) em "+toCheckpoint+(toCheckpoint===1?" mapa.":" mapas.");
+  $("btnUndo").disabled=!undoStack.length || locked;
+  $("btnSymbols").setAttribute("aria-pressed", store.symbols?"true":"false");
+}
+
+function renderCatsBar(){
+  var bar=$("catsBar");
+  bar.innerHTML="";
+  if (!game) return;
+  var found={};
+  for (var i=0;i<game.n*game.n;i++)
+    if (game.marks[i]===CAT) found[game.regions[i]]=true;
+  for (var region=0;region<game.n;region++){
+    var slot=document.createElement("div");
+    slot.className="slot"+(found[region]?" found":"");
+    slot.title="Capivara da cor "+PALETTE[game.colors[region]].name+(found[region]?" (encontrado)":"");
+    slot.innerHTML=catSVG()+'<span class="dot" style="background:'+PALETTE[game.colors[region]].hex+'"></span>';
+    bar.appendChild(slot);
+  }
+}
+
+var cellEls=[];
+function buildBoard(){
+  boardEl.innerHTML="";
+  cellEls=[];
+  boardEl.style.gridTemplateColumns="repeat("+game.n+",1fr)";
+  document.documentElement.style.setProperty("--gap", game.n===10?"4px":"6px");
+  boardEl.classList.remove("won");
+  for (var i=0;i<game.n*game.n;i++){
+    (function(idx){
+      var r=Math.floor(idx/game.n), c=idx%game.n;
+      var btn=document.createElement("button");
+      btn.type="button";
+      btn.className="cell";
+      btn.setAttribute("role","gridcell");
+      btn.dataset.idx=idx;
+      boardEl.appendChild(btn);
+      cellEls.push(btn);
+    })(i);
+  }
+  renderMarks();
+}
+
+function cellLabel(idx){
+  var r=Math.floor(idx/game.n), c=idx%game.n;
+  var color=PALETTE[game.colors[game.regions[idx]]];
+  var state={0:"vazia",1:"marcada com X",2:"com capivara",3:"proibida por uma capivara",4:"erro, sem capivara aqui"}[game.marks[idx]];
+  return "Linha "+(r+1)+", coluna "+(c+1)+", cor "+color.name+", "+state;
+}
+
+function renderMarks(popIdx){
+  if (!game) return;
+  for (var i=0;i<cellEls.length;i++){
+    var el=cellEls[i], mark=game.marks[i];
+    var color=PALETTE[game.colors[game.regions[i]]];
+    el.style.background=color.hex;
+    var html="";
+    if (store.symbols)
+      html+='<span class="sym" style="color:'+color.symColor+'" aria-hidden="true">'+color.sym+'</span>';
+    if (mark===XMAN || mark===XAUT)
+      html+='<span class="mark x" aria-hidden="true">'+xSVG(false)+'</span>';
+    else if (mark===XRED)
+      html+='<span class="mark x" aria-hidden="true">'+xSVG(true)+'</span>';
+    else if (mark===CAT)
+      html+='<span class="mark cat'+(i===popIdx?" pop":"")+'" aria-hidden="true">'+catSVG()+'</span>';
+    el.innerHTML=html;
+    el.setAttribute("aria-label", cellLabel(i));
+  }
+  renderCatsBar();
+  renderStats();
+}
+
+function persistCurrent(){
+  if (game){
+    store.current={
+      n:game.n, regions:game.regions, colors:game.colors, solution:game.solution,
+      marks:game.marks, lives:game.lives, elapsed:game.elapsed,
+      hints:game.hints, hash:game.hash, level:game.level
+    };
+  } else store.current=null;
+  save();
+}
+
+/* ---------- fluxo de partida ---------- */
+async function startNewMap(){
+  locked=true;
+  $("ovWin").classList.remove("on");
+  $("ovOver").classList.remove("on");
+  $("ovLoading").classList.add("on");
+  setMsg("");
+  renderStats();
+  await tick(); await tick();
+  var lv=level(), n=sizeForLevel(lv);
+  var puzzle=await generatePuzzle(n, seenMap());
+  game={
+    n:puzzle.n, regions:puzzle.regions, colors:puzzle.colors, solution:puzzle.solution,
+    hash:puzzle.hash, marks:new Array(puzzle.n*puzzle.n).fill(EMPTY),
+    lives:3, elapsed:0, hints:0, level:lv
+  };
+  undoStack=[]; lastTap=null;
+  $("ovLoading").classList.remove("on");
+  locked=false;
+  buildBoard();
+  persistCurrent();
+  if (n===10) setMsg("Checkpoint! 10 capivaras escondidos neste mapa.");
+}
+
+function restartPhase(){
+  if (!game) return;
+  game.marks=new Array(game.n*game.n).fill(EMPTY);
+  game.lives=3; game.elapsed=0; game.hints=0;
+  undoStack=[]; lastTap=null;
+  $("ovOver").classList.remove("on");
+  $("ovWin").classList.remove("on");
+  boardEl.classList.remove("won");
+  locked=false;
+  setMsg("");
+  renderMarks();
+  persistCurrent();
+}
+
+function catsPlaced(){
+  return game.marks.filter(function(m){ return m===CAT; }).length;
+}
+
+function placeCat(idx, isHint){
+  var r=Math.floor(idx/game.n), c=idx%game.n, region=game.regions[idx];
+  game.marks[idx]=CAT;
+  for (var i=0;i<game.n*game.n;i++){
+    if (i===idx) continue;
+    var ir=Math.floor(i/game.n), ic=i%game.n;
+    var forbidden = ir===r || ic===c || game.regions[i]===region ||
+      (Math.abs(ir-r)<=1 && Math.abs(ic-c)<=1);
+    if (forbidden && (game.marks[i]===EMPTY || game.marks[i]===XMAN))
+      game.marks[i]=XAUT;
+  }
+  undoStack=[];
+  renderMarks(idx);
+  persistCurrent();
+  if (catsPlaced()===game.n) onWin();
+  else if (!isHint) setMsg("Achou um! Faltam "+(game.n-catsPlaced())+".");
+}
+
+function catAttempt(idx){
+  if (locked || !game) return;
+  var mark=game.marks[idx];
+  if (mark===CAT || mark===XRED || mark===XAUT) return;
+  var r=Math.floor(idx/game.n), c=idx%game.n;
+  if (game.solution[r]===c){
+    placeCat(idx,false);
+  } else {
+    game.marks[idx]=XRED;
+    game.lives--;
+    undoStack=[];
+    renderMarks();
+    persistCurrent();
+    var el=cellEls[idx];
+    el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+    if (navigator.vibrate) navigator.vibrate(120);
+    if (game.lives<=0){
+      locked=true;
+      setMsg("");
+      setTimeout(function(){ $("ovOver").classList.add("on"); $("btnRetry").focus(); }, 650);
+    } else {
+      setMsg("Ops! Aí não tinha capivara. Restam "+game.lives+(game.lives===1?" folhinha.":" folhinhas."));
+    }
+  }
+}
+
+function onWin(){
+  locked=true;
+  boardEl.classList.add("won");
+  store.wins++;
+  rememberHash(game.hash);
+  var nextLv=level();
+  var extra = sizeForLevel(nextLv)===10
+    ? " O próximo é checkpoint: 10 capivaras!"
+    : "";
+  $("winText").textContent=
+    "Mapa do nível "+game.level+" vencido em "+fmtTime(game.elapsed)+
+    (game.hints?(", com "+game.hints+(game.hints===1?" dica":" dicas")):" sem dicas")+
+    " e "+game.lives+(game.lives===1?" folhinha sobrando.":" folhinhas sobrando.")+extra;
+  store.current=null;
+  save();
+  renderStats();
+  confetti();
+  setTimeout(function(){ $("ovWin").classList.add("on"); $("btnNext").focus(); }, 900);
+}
+
+function confetti(){
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  var box=$("confetti");
+  box.innerHTML="";
+  for (var i=0;i<46;i++){
+    var piece=document.createElement("i");
+    piece.style.left=(Math.random()*100)+"%";
+    piece.style.background=PALETTE[Math.floor(Math.random()*PALETTE.length)].hex;
+    piece.style.animationDuration=(1.6+Math.random()*1.4)+"s";
+    piece.style.animationDelay=(Math.random()*0.5)+"s";
+    piece.style.transform="rotate("+(Math.random()*360)+"deg)";
+    box.appendChild(piece);
+  }
+  setTimeout(function(){ box.innerHTML=""; }, 3600);
+}
+
+/* ---------- interação: toque, arrasto, toque duplo ---------- */
+function cellFromEvent(e){
+  var rect=boardEl.getBoundingClientRect();
+  var x=e.clientX-rect.left, y=e.clientY-rect.top;
+  if (x<0 || y<0 || x>=rect.width || y>=rect.height) return -1;
+  var c=Math.floor(x/rect.width*game.n), r=Math.floor(y/rect.height*game.n);
+  return r*game.n+c;
+}
+function pushUndo(){
+  undoStack.push(game.marks.slice());
+  if (undoStack.length>100) undoStack.shift();
+}
+function applyPaint(idx, mode){
+  if (idx<0) return false;
+  if (mode==="paint" && game.marks[idx]===EMPTY){ game.marks[idx]=XMAN; return true; }
+  if (mode==="erase" && game.marks[idx]===XMAN){ game.marks[idx]=EMPTY; return true; }
+  return false;
+}
+
+var drag=null;
+/* Sem zoom nem rolagem a partir do tabuleiro: além do touch-action:none
+   no CSS, cancela os eventos de toque/pinça que alguns navegadores
+   móveis (principalmente webviews) ainda usam para ampliar a página
+   no toque duplo. Os Pointer Events abaixo continuam disparando
+   normalmente, então toque, arrasto e toque duplo do jogo não mudam. */
+["touchstart","touchmove","touchend","touchcancel"].forEach(function(type){
+  boardEl.addEventListener(type, function(e){ e.preventDefault(); }, { passive:false });
+});
+["gesturestart","gesturechange","gestureend"].forEach(function(type){
+  boardEl.addEventListener(type, function(e){ e.preventDefault(); }, { passive:false });
+});
+boardEl.addEventListener("dblclick", function(e){ e.preventDefault(); });
+
+boardEl.addEventListener("pointerdown", function(e){
+  e.preventDefault();
+  if (locked || !game) return;
+  if (drag || e.isPrimary===false) return; /* segundo dedo (pinça) não joga */
+  var idx=cellFromEvent(e);
+  if (idx<0) return;
+  drag={ start:idx, startMark:game.marks[idx], mode:null, moved:false,
+         last:idx, x:e.clientX, y:e.clientY, changed:false };
+  try{ boardEl.setPointerCapture(e.pointerId); }catch(err){}
+});
+boardEl.addEventListener("pointermove", function(e){
+  e.preventDefault();
+  if (!drag || locked || !game) return;
+  var idx=cellFromEvent(e);
+  var dist=Math.hypot(e.clientX-drag.x, e.clientY-drag.y);
+  if (!drag.mode){
+    if (idx===drag.start && dist<12) return;
+    if (drag.startMark===EMPTY) drag.mode="paint";
+    else if (drag.startMark===XMAN) drag.mode="erase";
+    else { drag.mode="none"; return; }
+    drag.moved=true;
+    pushUndo();
+    if (applyPaint(drag.start, drag.mode)) drag.changed=true;
+  }
+  if (drag.mode==="none" || idx<0 || idx===drag.last){ 
+    if (idx>=0) drag.last=idx;
+    return;
+  }
+  /* interpola entre a última casa e a atual para não pular casas */
+  var r0=Math.floor(drag.last/game.n), c0=drag.last%game.n;
+  var r1=Math.floor(idx/game.n), c1=idx%game.n;
+  var steps=Math.max(Math.abs(r1-r0), Math.abs(c1-c0));
+  for (var s=1;s<=steps;s++){
+    var rr=Math.round(r0+(r1-r0)*s/steps), cc=Math.round(c0+(c1-c0)*s/steps);
+    if (applyPaint(rr*game.n+cc, drag.mode)) drag.changed=true;
+  }
+  drag.last=idx;
+  if (drag.changed) renderMarks();
+});
+function endDrag(e){
+  if (e) e.preventDefault();
+  if (!drag) return;
+  var wasDrag=drag.moved, start=drag.start, changed=drag.changed;
+  drag=null;
+  if (locked || !game) return;
+  if (wasDrag){
+    lastTap=null;
+    if (changed){ renderMarks(); persistCurrent(); }
+    else undoStack.pop(), renderStats();
+    return;
+  }
+  handleTap(start);
+}
+boardEl.addEventListener("pointerup", endDrag);
+boardEl.addEventListener("pointercancel", function(e){ e.preventDefault(); drag=null; });
+boardEl.addEventListener("contextmenu", function(e){ e.preventDefault(); });
+
+function handleTap(idx){
+  var now=Date.now();
+  var mark=game.marks[idx];
+  if (lastTap && lastTap.idx===idx && now-lastTap.time<380 &&
+      mark!==CAT && mark!==XRED && mark!==XAUT){
+    lastTap=null;
+    catAttempt(idx);
+    return;
+  }
+  if (mark===EMPTY || mark===XMAN){
+    pushUndo();
+    game.marks[idx]=(mark===EMPTY?XMAN:EMPTY);
+    renderMarks();
+    persistCurrent();
+    lastTap={ idx:idx, time:now };
+  } else {
+    lastTap=null;
+  }
+}
+
+/* teclado: Enter/Espaço alterna X · G coloca capivara · setas navegam */
+boardEl.addEventListener("keydown", function(e){
+  var btn=e.target.closest(".cell");
+  if (!btn || !game) return;
+  var idx=+btn.dataset.idx;
+  var r=Math.floor(idx/game.n), c=idx%game.n;
+  if (e.key==="Enter" || e.key===" "){
+    e.preventDefault();
+    if (!locked) handleTap(idx);
+  } else if (e.key==="g" || e.key==="G" || e.key==="c" || e.key==="C"){
+    e.preventDefault();
+    catAttempt(idx);
+  } else if (e.key.indexOf("Arrow")===0){
+    e.preventDefault();
+    var nr=r, nc=c;
+    if (e.key==="ArrowUp") nr=Math.max(0,r-1);
+    if (e.key==="ArrowDown") nr=Math.min(game.n-1,r+1);
+    if (e.key==="ArrowLeft") nc=Math.max(0,c-1);
+    if (e.key==="ArrowRight") nc=Math.min(game.n-1,c+1);
+    cellEls[nr*game.n+nc].focus();
+  }
+});
+boardEl.addEventListener("click", function(e){ e.preventDefault(); });
+
+/* ---------- botões ---------- */
+$("btnUndo").addEventListener("click", function(){
+  if (locked || !undoStack.length) return;
+  game.marks=undoStack.pop();
+  renderMarks();
+  persistCurrent();
+});
+$("btnClear").addEventListener("click", function(){
+  if (locked || !game) return;
+  if (!game.marks.some(function(m){ return m===XMAN; })) return;
+  pushUndo();
+  game.marks=game.marks.map(function(m){ return m===XMAN?EMPTY:m; });
+  renderMarks();
+  persistCurrent();
+});
+$("btnHint").addEventListener("click", function(){
+  if (locked || !game) return;
+  var missing=[];
+  for (var r=0;r<game.n;r++){
+    var idx=r*game.n+game.solution[r];
+    if (game.marks[idx]!==CAT) missing.push(idx);
+  }
+  if (!missing.length) return;
+  game.hints++;
+  var pick=missing[Math.floor(Math.random()*missing.length)];
+  setMsg("Dica: uma capivara estava bem ali.");
+  placeCat(pick,true);
+});
+$("btnRestart").addEventListener("click", function(){
+  if (!game || locked && $("ovLoading").classList.contains("on")) return;
+  restartPhase();
+});
+$("btnNew").addEventListener("click", function(){
+  if (locked && $("ovLoading").classList.contains("on")) return;
+  if (game) rememberHash(game.hash);
+  save();
+  startNewMap();
+});
+$("btnNext").addEventListener("click", startNewMap);
+$("btnRetry").addEventListener("click", restartPhase);
+$("btnOverNew").addEventListener("click", function(){
+  if (game) rememberHash(game.hash);
+  save();
+  startNewMap();
+});
+$("btnSymbols").addEventListener("click", function(){
+  store.symbols=!store.symbols;
+  save();
+  renderMarks();
+});
+var resetArmed=false, resetTimer=null;
+$("btnResetAll").addEventListener("click", function(){
+  var btn=$("btnResetAll");
+  if (!resetArmed){
+    resetArmed=true;
+    btn.textContent="Tem certeza? Apaga vitórias e mapas jogados";
+    resetTimer=setTimeout(function(){
+      resetArmed=false; btn.textContent="Reiniciar progresso";
+    }, 4000);
+    return;
+  }
+  clearTimeout(resetTimer);
+  resetArmed=false;
+  btn.textContent="Reiniciar progresso";
+  store.wins=0; store.hashes=[]; store.current=null;
+  save();
+  startNewMap();
+});
+
+/* ---------- cronômetro ---------- */
+var lastTick=Date.now(), saveCounter=0;
+setInterval(function(){
+  var now=Date.now(), dt=(now-lastTick)/1000;
+  lastTick=now;
+  if (!game || locked) return;
+  game.elapsed+=Math.min(dt,1.5); /* aba oculta: o intervalo é estrangulado e o tempo quase pausa */
+  $("stTimer").textContent=fmtTime(game.elapsed);
+  if (++saveCounter>=10){ saveCounter=0; persistCurrent(); }
+}, 500);
+document.addEventListener("visibilitychange", function(){
+  lastTick=Date.now();
+  if (document.hidden && game && !locked) persistCurrent();
+});
+
+/* ---------- miniaturas das regras ---------- */
+function buildMini(id, pattern){
+  var el=$(id);
+  pattern.forEach(function(p){
+    var s=document.createElement("span");
+    if (p==="x"){ s.className="hot"; s.textContent="×"; }
+    else if (p==="c"){ s.className="hot"; s.innerHTML=catSVG(); }
+    el.appendChild(s);
+  });
+}
+buildMini("mini1", ["x","x","x","x","c",".","x",".","."]);
+buildMini("mini2", ["x","c","x",".","x",".",".","x","."]);
+buildMini("mini3", ["x","x","x","x","c","x","x","x","x"]);
+$("winCat").innerHTML=catSVG();
+$("overCat").innerHTML=catSVG();
+
+/* ---------- início: retoma ou gera ---------- */
+(function init(){
+  var cur=store.current;
+  var valid=cur && cur.level===level() && cur.n===sizeForLevel(level()) &&
+    Array.isArray(cur.regions) && cur.regions.length===cur.n*cur.n &&
+    Array.isArray(cur.marks) && cur.marks.length===cur.n*cur.n &&
+    Array.isArray(cur.solution) && Array.isArray(cur.colors);
+  if (valid){
+    game={
+      n:cur.n, regions:cur.regions, colors:cur.colors, solution:cur.solution,
+      marks:cur.marks, lives:cur.lives, elapsed:cur.elapsed||0,
+      hints:cur.hints||0, hash:cur.hash, level:cur.level
+    };
+    if (game.lives<=0){ /* retomou após game over: recomeça a fase */
+      game.marks=new Array(game.n*game.n).fill(EMPTY);
+      game.lives=3; game.elapsed=0; game.hints=0;
+    }
+    locked=false;
+    buildBoard();
+    if (catsPlaced()>0) setMsg("Mapa retomado de onde você parou.");
+  } else {
+    renderStats();
+    startNewMap();
+  }
+})();
+
+/* exposto para testes automatizados */
+window.JogoGatos={
+  generatePuzzle:generatePuzzle,
+  countSolutions:countSolutions,
+  getGame:function(){ return game; },
+  getStore:function(){ return store; }
+};
+</script>
+<script>
+/* PWA (GitHub Pages): registra o service worker só quando servido por
+   HTTP(S); aberto como arquivo local (file://), não faz nada. */
+if('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>

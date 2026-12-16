@@ -1,0 +1,33 @@
+{
+  "name": "Coleção Creme & Café",
+  "short_name": "Creme & Café",
+  "description": "Coleção de PWAs criados com IA, cada app com um animal brasileiro de mascote.",
+  "lang": "pt-BR",
+  "id": ".",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FAF3EC",
+  "theme_color": "#FAF3EC",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

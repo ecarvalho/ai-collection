@@ -1,0 +1,47 @@
+/* ============================================================
+   Tema Creme & Café — tokens compartilhados da coleção de PWAs
+   Cafeteria bucólica à beira-mar carioca. Cada app usa uma
+   cor de assinatura (--assinatura) tirada do seu mascote.
+   ============================================================ */
+:root{
+  --bg:#FAF3EC;            /* fundo creme */
+  --surface:#FFFDF8;       /* cartões */
+  --surface-2:#FFF6E9;     /* superfície de apoio */
+  --ink:#5B3A29;           /* texto marrom café */
+  --ink-soft:#8A6A55;
+  --line:#EBDCCB;
+  --yellow:#FFC53D;        /* destaque principal */
+  --yellow-deep:#E8A33D;
+  --orange:#F4841F;
+  --green:#2FBF71;
+  --red:#E63946;           /* erro/perigo */
+  --capi:#8D5A2B;          /* assinatura doku-clone (capivara) */
+  --arara:#1B7FD4;         /* assinatura flappy-clone (arara-azul) */
+  --onca:#E8A33D;          /* assinatura pife-online (onça-pintada) */
+  --preguica:#5B8C5A;      /* assinatura orçamento (bicho-preguiça) */
+  --assinatura:var(--yellow);
+  --shadow:0 6px 24px rgba(120,72,20,.14);
+  --shadow-sm:0 2px 10px rgba(120,72,20,.10);
+  --r-card:20px; --r-inner:16px; --r-small:12px; --r-pill:999px;
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-6:24px; --sp-8:32px;
+  --font:ui-rounded,"SF Pro Rounded","Segoe UI",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --bg:#221A15; --surface:#2E231C; --surface-2:#3A2C22;
+    --ink:#F7EBDD; --ink-soft:#C9B29C; --line:#4A382A;
+    --shadow:0 6px 24px rgba(0,0,0,.45);
+    --shadow-sm:0 2px 10px rgba(0,0,0,.35);
+  }
+}
+body{font-family:var(--font)}
+.cc-btn{display:inline-flex;align-items:center;gap:8px;border:0;border-radius:var(--r-pill);
+  padding:12px 22px;font:700 16px var(--font);cursor:pointer;background:var(--yellow);
+  color:#5B3A29;box-shadow:var(--shadow-sm);text-decoration:none}
+.cc-btn:active{transform:translateY(2px)}
+.cc-btn--ghost{background:var(--surface);color:var(--ink);border:1.5px solid var(--line)}
+.cc-btn--danger{background:var(--red);color:#fff}
+.cc-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-card);
+  box-shadow:var(--shadow-sm);padding:var(--sp-6)}
+.cc-badge{display:inline-block;background:var(--surface-2);border:1px solid var(--line);
+  border-radius:var(--r-pill);padding:4px 12px;font:700 13px var(--font);color:var(--ink)}
