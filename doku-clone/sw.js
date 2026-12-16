@@ -1,6 +1,6 @@
 /* Service worker do doku-clone — escopo: esta subpasta.
    Só apaga caches com o próprio prefixo, para não derrubar os outros apps da coleção. */
-const CACHE = "doku-clone-v2";
+const CACHE = "doku-clone-v3";
 const ASSETS = [
   "./",
   "./index.html",
