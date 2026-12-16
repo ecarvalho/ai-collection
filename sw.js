@@ -1,7 +1,7 @@
 /* Service worker da página da coleção.
    Escopo é a raiz, mas ele SÓ responde pela própria página —
    os apps nas subpastas têm service workers próprios e passam direto. */
-const CACHE = "colecao-creme-cafe-v1";
+const CACHE = "colecao-creme-cafe-v2";
 const ASSETS = ["./", "./index.html", "./tema.css", "./manifest.webmanifest", "./icon-192.png", "./icon-512.png"];
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
