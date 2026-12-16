@@ -1,6 +1,6 @@
 /* Service worker do orcamento — escopo: esta subpasta.
    Só apaga caches com o próprio prefixo, para não derrubar os outros apps da coleção. */
-const CACHE = "orcamento-v1";
+const CACHE = "orcamento-v2";
 const ASSETS = [
   "./",
   "./index.html",
