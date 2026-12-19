@@ -732,13 +732,18 @@ function setMsg(t){ msgEl.textContent=t||""; }
 
 /* ---------- render ---------- */
 function renderStats(){
-  $("stLevel").textContent=level();
+  /* O cabeçalho mostra a fase em jogo (game.level): ao vencer, o nível só
+     avança na tela quando o próximo mapa começa (pedido do Junior,
+     2026-12-19) — senão as folhinhas do checkpoint viravam 3 na tela de
+     vitória. "Vencidos" conta na hora, é o placar. */
+  var lv=game?game.level:level();
+  $("stLevel").textContent=lv;
   $("stWins").textContent=store.wins;
-  $("stBadge").className="badge"+(sizeForLevel(level())===10?" on":"");
-  var lives=game?game.lives:livesForLevel(level());
+  $("stBadge").className="badge"+(sizeForLevel(lv)===10?" on":"");
+  var lives=game?game.lives:livesForLevel(lv);
   var livesEl=$("stLives");
   livesEl.innerHTML="";
-  for (var i=0;i<livesForLevel(level());i++){
+  for (var i=0;i<livesForLevel(lv);i++){
     var wrap=document.createElement("span");
     wrap.innerHTML=fishSVG();
     var svg=wrap.firstChild;
@@ -747,13 +752,13 @@ function renderStats(){
   }
   livesEl.setAttribute("aria-label", lives+(lives===1?" vida restante":" vidas restantes"));
   $("stTimer").textContent=fmtTime(game?game.elapsed:0);
-  var lv=level(), toCheckpoint=(5-(lv%5))%5;
+  var toCheckpoint=(5-(lv%5))%5;
   $("footNote").textContent = sizeForLevel(lv)===10
     ? "Checkpoint! 10 capivaras, 1 folhinha só e sem dica: errou, perdeu."
     : "Próximo checkpoint (10 capivaras, 1 folhinha, sem dica) em "+toCheckpoint+(toCheckpoint===1?" mapa.":" mapas.");
   $("btnUndo").disabled=!undoStack.length || locked;
   var hintBtn=$("btnHint");
-  if (isCheckpoint(level())){
+  if (isCheckpoint(lv)){
     hintBtn.disabled=true;
     hintBtn.textContent="Sem dica no checkpoint";
   } else if (game && game.hints>=1){
