@@ -759,6 +759,9 @@ function renderStats(){
   } else if (game && game.hints>=1){
     hintBtn.disabled=true;
     hintBtn.textContent="Dica usada";
+  } else if (game && game.lives<=1){
+    hintBtn.disabled=true;
+    hintBtn.textContent="Dica indisponível (1 folhinha)";
   } else {
     hintBtn.disabled=locked || !game;
     hintBtn.textContent="Dica (custa 1 folhinha)";
@@ -1117,7 +1120,7 @@ $("btnClear").addEventListener("click", function(){
 });
 $("btnHint").addEventListener("click", function(){
   if (locked || !game) return;
-  if (isCheckpoint(game.level) || game.hints>=1) return;
+  if (isCheckpoint(game.level) || game.hints>=1 || game.lives<=1) return;
   var missing=[];
   for (var r=0;r<game.n;r++){
     var idx=r*game.n+game.solution[r];
@@ -1129,15 +1132,8 @@ $("btnHint").addEventListener("click", function(){
   var pick=missing[Math.floor(Math.random()*missing.length)];
   placeCat(pick,true);
   if (catsPlaced()===game.n) return; /* a dica fechou o mapa: vitória */
-  if (game.lives<=0){
-    locked=true;
-    setMsg("");
-    renderStats();
-    setTimeout(function(){ $("ovOver").classList.add("on"); $("btnRetry").focus(); }, 650);
-  } else {
-    setMsg("Dica: uma capivara estava bem ali. Custou 1 folhinha — restam "+game.lives+".");
-    renderStats();
-  }
+  setMsg("Dica: uma capivara estava bem ali. Custou 1 folhinha — restam "+game.lives+".");
+  renderStats();
 });
 $("btnRestart").addEventListener("click", function(){
   if (!game || locked && $("ovLoading").classList.contains("on")) return;
