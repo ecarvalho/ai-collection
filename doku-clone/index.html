@@ -292,7 +292,7 @@
       <div class="panel">
         <div class="bigcat" id="overCat"></div>
         <h2 id="overTitle">Acabaram os folhinhas!</h2>
-        <p>Três erros e os capivaras se esconderam de novo. O mapa é o mesmo — tenta outra vez.</p>
+        <p>As folhinhas acabaram e as capivaras se esconderam de novo. O mapa é o mesmo — tenta outra vez.</p>
         <div class="row">
           <button class="btn primary" id="btnRetry" type="button">Reiniciar a fase</button>
           <button class="btn" id="btnOverNew" type="button">Novo mapa</button>
@@ -316,6 +316,7 @@
     <b>Toque</b> marca um X branco · <b>arraste</b> para pintar ou apagar vários X ·
     <b>toque duplo</b> coloca a capivara — se errar, vira X vermelho e você perde uma folhinha.
     Casas proibidas por uma capivara já encontrada são marcadas com X automaticamente.
+    Você tem <b>1 dica por fase</b> e ela <b>custa 1 folhinha</b>; no checkpoint é <b>1 folhinha só e sem dica</b> — errou, perdeu.
   </p>
 
   <div class="footer">
@@ -717,6 +718,11 @@ var lastTap=null;
 
 function level(){ return store.wins+1; }
 function sizeForLevel(lv){ return lv%5===0 ? 10 : 8; }
+function isCheckpoint(lv){ return sizeForLevel(lv)===10; }
+/* Regras de dificuldade (2026-12-19): fase normal tem 3 folhinhas e 1 dica
+   por fase, e a dica custa 1 folhinha; checkpoint tem 1 folhinha só e
+   nenhuma dica — errou, perdeu. */
+function livesForLevel(lv){ return isCheckpoint(lv) ? 1 : 3; }
 function fmtTime(s){
   s=Math.floor(s);
   var m=Math.floor(s/60), ss=s%60;
@@ -729,10 +735,10 @@ function renderStats(){
   $("stLevel").textContent=level();
   $("stWins").textContent=store.wins;
   $("stBadge").className="badge"+(sizeForLevel(level())===10?" on":"");
-  var lives=game?game.lives:3;
+  var lives=game?game.lives:livesForLevel(level());
   var livesEl=$("stLives");
   livesEl.innerHTML="";
-  for (var i=0;i<3;i++){
+  for (var i=0;i<livesForLevel(level());i++){
     var wrap=document.createElement("span");
     wrap.innerHTML=fishSVG();
     var svg=wrap.firstChild;
@@ -743,9 +749,20 @@ function renderStats(){
   $("stTimer").textContent=fmtTime(game?game.elapsed:0);
   var lv=level(), toCheckpoint=(5-(lv%5))%5;
   $("footNote").textContent = sizeForLevel(lv)===10
-    ? "Checkpoint! Este mapa tem 10 capivaras."
-    : "Próximo checkpoint (10 capivaras) em "+toCheckpoint+(toCheckpoint===1?" mapa.":" mapas.");
+    ? "Checkpoint! 10 capivaras, 1 folhinha só e sem dica: errou, perdeu."
+    : "Próximo checkpoint (10 capivaras, 1 folhinha, sem dica) em "+toCheckpoint+(toCheckpoint===1?" mapa.":" mapas.");
   $("btnUndo").disabled=!undoStack.length || locked;
+  var hintBtn=$("btnHint");
+  if (isCheckpoint(level())){
+    hintBtn.disabled=true;
+    hintBtn.textContent="Sem dica no checkpoint";
+  } else if (game && game.hints>=1){
+    hintBtn.disabled=true;
+    hintBtn.textContent="Dica usada";
+  } else {
+    hintBtn.disabled=locked || !game;
+    hintBtn.textContent="Dica (custa 1 folhinha)";
+  }
   $("btnSymbols").setAttribute("aria-pressed", store.symbols?"true":"false");
 }
 
@@ -841,20 +858,20 @@ async function startNewMap(){
   game={
     n:puzzle.n, regions:puzzle.regions, colors:puzzle.colors, solution:puzzle.solution,
     hash:puzzle.hash, marks:new Array(puzzle.n*puzzle.n).fill(EMPTY),
-    lives:3, elapsed:0, hints:0, level:lv
+    lives:livesForLevel(lv), elapsed:0, hints:0, level:lv
   };
   undoStack=[]; lastTap=null;
   $("ovLoading").classList.remove("on");
   locked=false;
   buildBoard();
   persistCurrent();
-  if (n===10) setMsg("Checkpoint! 10 capivaras escondidos neste mapa.");
+  if (n===10) setMsg("Checkpoint! 10 capivaras, 1 folhinha só e sem dica: errou, perdeu.");
 }
 
 function restartPhase(){
   if (!game) return;
   game.marks=new Array(game.n*game.n).fill(EMPTY);
-  game.lives=3; game.elapsed=0; game.hints=0;
+  game.lives=livesForLevel(game.level); game.elapsed=0; game.hints=0;
   undoStack=[]; lastTap=null;
   $("ovOver").classList.remove("on");
   $("ovWin").classList.remove("on");
@@ -1100,6 +1117,7 @@ $("btnClear").addEventListener("click", function(){
 });
 $("btnHint").addEventListener("click", function(){
   if (locked || !game) return;
+  if (isCheckpoint(game.level) || game.hints>=1) return;
   var missing=[];
   for (var r=0;r<game.n;r++){
     var idx=r*game.n+game.solution[r];
@@ -1107,9 +1125,19 @@ $("btnHint").addEventListener("click", function(){
   }
   if (!missing.length) return;
   game.hints++;
+  game.lives--;
   var pick=missing[Math.floor(Math.random()*missing.length)];
-  setMsg("Dica: uma capivara estava bem ali.");
   placeCat(pick,true);
+  if (catsPlaced()===game.n) return; /* a dica fechou o mapa: vitória */
+  if (game.lives<=0){
+    locked=true;
+    setMsg("");
+    renderStats();
+    setTimeout(function(){ $("ovOver").classList.add("on"); $("btnRetry").focus(); }, 650);
+  } else {
+    setMsg("Dica: uma capivara estava bem ali. Custou 1 folhinha — restam "+game.lives+".");
+    renderStats();
+  }
 });
 $("btnRestart").addEventListener("click", function(){
   if (!game || locked && $("ovLoading").classList.contains("on")) return;
@@ -1198,7 +1226,7 @@ $("overCat").innerHTML=catSVG();
     };
     if (game.lives<=0){ /* retomou após game over: recomeça a fase */
       game.marks=new Array(game.n*game.n).fill(EMPTY);
-      game.lives=3; game.elapsed=0; game.hints=0;
+      game.lives=livesForLevel(game.level); game.elapsed=0; game.hints=0;
     }
     locked=false;
     buildBoard();
